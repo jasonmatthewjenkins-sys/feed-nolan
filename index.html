@@ -1,0 +1,982 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Feed Nolan!</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    background: #1a1a2e;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    min-height: 100vh;
+    font-family: 'Segoe UI', sans-serif;
+    overflow: hidden;
+  }
+  canvas { border-radius: 12px; cursor: pointer; }
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+<script>
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+
+const SIZE = Math.min(window.innerWidth - 20, window.innerHeight - 20, 600);
+canvas.width = SIZE;
+canvas.height = SIZE;
+const S = SIZE / 600;
+
+// ── State ──
+let state = 'title'; // title, intro, playing, feedAnim, win, winFart, lose
+let patience = 100;
+let satisfaction = 0;
+let score = 0;
+let combo = 0;
+let lastFoodTime = 0;
+let foods = [];
+let particles = [];
+let floatingTexts = [];
+let shakeTimer = 0;
+let frame = 0;
+let nolanMood = 'neutral';
+let moodTimer = 0;
+let fartPhase = 0;
+let fartClouds = [];
+let playerX = 300 * S;
+let playerTargetX = 300 * S;
+let heldFood = null;
+let gameTime = 0;
+let difficultyTimer = 0;
+let spawnRate = 2200;
+let winTimer = 0;
+let loseTimer = 0;
+let titleBounce = 0;
+let momCrying = false;
+let momCryDrops = [];
+let introTimer = 0;
+let introPhase = 0;
+let feedAnimTimer = 0;
+let feedAnimFood = null;
+let feedAnimX = 0;
+let feedAnimY = 0;
+let screenFlash = 0;
+let starBurst = [];
+
+// ── Foods ──
+const FOODS = [
+  { name: 'Beans', emoji: '🫘', points: 30, favorite: true },
+  { name: 'Sweet Potato', emoji: '🍠', points: 30, favorite: true },
+  { name: 'Steak', emoji: '🥩', points: 30, favorite: true },
+  { name: 'Banana', emoji: '🍌', points: 10, favorite: false },
+  { name: 'Apple', emoji: '🍎', points: 10, favorite: false },
+  { name: 'Carrot', emoji: '🥕', points: 10, favorite: false },
+  { name: 'Broccoli', emoji: '🥦', points: 5, favorite: false },
+  { name: 'Avocado', emoji: '🥑', points: 10, favorite: false },
+  { name: 'Cheese', emoji: '🧀', points: 8, favorite: false },
+  { name: 'Rice', emoji: '🍚', points: 8, favorite: false },
+  { name: 'Bread', emoji: '🍞', points: 5, favorite: false },
+  { name: 'Egg', emoji: '🥚', points: 10, favorite: false },
+];
+
+function spawnFood() {
+  const type = FOODS[Math.floor(Math.random() * FOODS.length)];
+  const side = Math.random() > 0.5 ? 'left' : 'right';
+  const x = side === 'left' ? 40 * S + Math.random() * 80 * S : 480 * S + Math.random() * 80 * S;
+  const y = 350 * S + Math.random() * 80 * S;
+  foods.push({ ...type, x, y, scale: 0, targetScale: 1, bobPhase: Math.random() * Math.PI * 2 });
+}
+
+function rr(x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.lineTo(x + w - r, y);
+  ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+  ctx.lineTo(x + w, y + h - r);
+  ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+  ctx.lineTo(x + r, y + h);
+  ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+  ctx.lineTo(x, y + r);
+  ctx.quadraticCurveTo(x, y, x + r, y);
+  ctx.closePath();
+}
+
+// ── Draw Background ──
+function drawBg() {
+  // Wall
+  ctx.fillStyle = '#FAEBD7';
+  ctx.fillRect(0, 0, canvas.width, 500 * S);
+  // Floor
+  ctx.fillStyle = '#DEB887';
+  ctx.fillRect(0, 500 * S, canvas.width, 100 * S);
+  ctx.strokeStyle = '#C9A96E';
+  ctx.lineWidth = 1;
+  for (let i = 0; i < 12; i++) {
+    ctx.beginPath();
+    ctx.moveTo(i * 55 * S, 500 * S);
+    ctx.lineTo(i * 55 * S, 600 * S);
+    ctx.stroke();
+  }
+  // Window
+  ctx.fillStyle = '#87CEEB';
+  rr(230 * S, 70 * S, 140 * S, 90 * S, 5 * S); ctx.fill();
+  ctx.strokeStyle = '#DEB887'; ctx.lineWidth = 4 * S; ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(300 * S, 70 * S); ctx.lineTo(300 * S, 160 * S); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(230 * S, 115 * S); ctx.lineTo(370 * S, 115 * S); ctx.stroke();
+  ctx.fillStyle = '#FFD700';
+  ctx.beginPath(); ctx.arc(340 * S, 100 * S, 15 * S, 0, Math.PI * 2); ctx.fill();
+  // Counters
+  ctx.fillStyle = '#8B7355';
+  rr(-10 * S, 320 * S, 140 * S, 130 * S, 5 * S); ctx.fill();
+  ctx.fillStyle = '#A0896C';
+  rr(-10 * S, 315 * S, 145 * S, 12 * S, 3 * S); ctx.fill();
+  ctx.fillStyle = '#8B7355';
+  rr(470 * S, 320 * S, 140 * S, 130 * S, 5 * S); ctx.fill();
+  ctx.fillStyle = '#A0896C';
+  rr(465 * S, 315 * S, 145 * S, 12 * S, 3 * S); ctx.fill();
+}
+
+// ── Draw Nolan ──
+function drawNolan(overrideY) {
+  const cx = 300 * S;
+  const cy = (overrideY || 240) * S;
+  const shake = shakeTimer > 0 ? (Math.random() - 0.5) * 4 * S : 0;
+  ctx.save();
+  ctx.translate(shake, shake);
+
+  // High chair
+  ctx.fillStyle = '#6B8E23';
+  rr(cx - 50 * S, cy + 20 * S, 100 * S, 80 * S, 8 * S); ctx.fill();
+  ctx.fillStyle = '#556B2F';
+  rr(cx - 60 * S, cy + 15 * S, 120 * S, 15 * S, 5 * S); ctx.fill();
+  ctx.fillStyle = '#4A5D23';
+  ctx.fillRect(cx - 45 * S, cy + 95 * S, 8 * S, 50 * S);
+  ctx.fillRect(cx + 37 * S, cy + 95 * S, 8 * S, 50 * S);
+
+  // Body
+  ctx.fillStyle = '#87CEEB';
+  rr(cx - 25 * S, cy + 5 * S, 50 * S, 35 * S, 10 * S); ctx.fill();
+
+  // Head
+  const headBob = Math.sin(frame * 0.05) * 2 * S;
+  const hY = cy - 25 * S + headBob;
+  ctx.fillStyle = '#FDBCB4';
+  ctx.beginPath(); ctx.arc(cx, hY, 30 * S, 0, Math.PI * 2); ctx.fill();
+
+  // Brown hair
+  ctx.fillStyle = '#5C3317';
+  ctx.beginPath(); ctx.arc(cx, hY - 5 * S, 30 * S, Math.PI + 0.4, -0.4); ctx.fill();
+  // Hair tuft on top
+  ctx.beginPath();
+  ctx.moveTo(cx - 5 * S, hY - 32 * S);
+  ctx.quadraticCurveTo(cx, hY - 42 * S, cx + 8 * S, hY - 30 * S);
+  ctx.quadraticCurveTo(cx + 3 * S, hY - 35 * S, cx - 5 * S, hY - 32 * S);
+  ctx.fill();
+  // Side hair
+  ctx.beginPath();
+  ctx.ellipse(cx - 28 * S, hY - 5 * S, 6 * S, 18 * S, 0.15, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.beginPath();
+  ctx.ellipse(cx + 28 * S, hY - 5 * S, 6 * S, 18 * S, -0.15, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Face
+  drawNolanFace(cx, hY);
+
+  // Arms
+  ctx.fillStyle = '#FDBCB4';
+  const armWave = nolanMood === 'ecstatic' ? Math.sin(frame * 0.2) * 8 * S : 0;
+  ctx.beginPath();
+  ctx.ellipse(cx - 30 * S, cy + 15 * S - armWave, 8 * S, 5 * S, -0.3, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.beginPath();
+  ctx.ellipse(cx + 30 * S, cy + 15 * S + armWave, 8 * S, 5 * S, 0.3, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.restore();
+
+  // Fart clouds
+  fartClouds.forEach(c => {
+    ctx.fillStyle = `rgba(144, 238, 144, ${c.alpha})`;
+    ctx.beginPath(); ctx.arc(c.x, c.y, c.r, 0, Math.PI * 2); ctx.fill();
+    if (c.r > 15 * S) {
+      ctx.font = `${c.r * 0.6}px serif`;
+      ctx.globalAlpha = c.alpha;
+      ctx.fillText('💨', c.x - c.r * 0.3, c.y + c.r * 0.2);
+      ctx.globalAlpha = 1;
+    }
+  });
+}
+
+function drawNolanFace(cx, hY) {
+  ctx.strokeStyle = '#3D2B1F';
+  ctx.lineWidth = 2 * S;
+
+  if (nolanMood === 'neutral') {
+    // Brown eyes
+    ctx.fillStyle = '#FFF';
+    ctx.beginPath(); ctx.arc(cx - 10 * S, hY - 3 * S, 6 * S, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(cx + 10 * S, hY - 3 * S, 6 * S, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#5C3317';
+    ctx.beginPath(); ctx.arc(cx - 10 * S, hY - 3 * S, 3.5 * S, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(cx + 10 * S, hY - 3 * S, 3.5 * S, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#1a1a1a';
+    ctx.beginPath(); ctx.arc(cx - 10 * S, hY - 3 * S, 1.5 * S, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(cx + 10 * S, hY - 3 * S, 1.5 * S, 0, Math.PI * 2); ctx.fill();
+    // Mouth
+    ctx.beginPath(); ctx.arc(cx, hY + 10 * S, 6 * S, 0, Math.PI); ctx.stroke();
+
+  } else if (nolanMood === 'happy') {
+    // Squished happy eyes
+    ctx.fillStyle = '#5C3317';
+    ctx.beginPath();
+    ctx.ellipse(cx - 10 * S, hY - 3 * S, 5 * S, 2.5 * S, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath();
+    ctx.ellipse(cx + 10 * S, hY - 3 * S, 5 * S, 2.5 * S, 0, 0, Math.PI * 2); ctx.fill();
+    // Big smile
+    ctx.lineWidth = 2.5 * S;
+    ctx.beginPath(); ctx.arc(cx, hY + 6 * S, 10 * S, 0.1, Math.PI - 0.1); ctx.stroke();
+    // Cheeks
+    ctx.fillStyle = 'rgba(255, 150, 150, 0.4)';
+    ctx.beginPath(); ctx.arc(cx - 18 * S, hY + 5 * S, 6 * S, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(cx + 18 * S, hY + 5 * S, 6 * S, 0, Math.PI * 2); ctx.fill();
+
+  } else if (nolanMood === 'angry') {
+    // Angry brown eyes
+    ctx.fillStyle = '#FFF';
+    ctx.beginPath(); ctx.arc(cx - 10 * S, hY - 2 * S, 5 * S, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(cx + 10 * S, hY - 2 * S, 5 * S, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#5C3317';
+    ctx.beginPath(); ctx.arc(cx - 10 * S, hY - 1 * S, 3 * S, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(cx + 10 * S, hY - 1 * S, 3 * S, 0, Math.PI * 2); ctx.fill();
+    // Angry brows
+    ctx.lineWidth = 2.5 * S;
+    ctx.beginPath(); ctx.moveTo(cx - 16 * S, hY - 12 * S); ctx.lineTo(cx - 5 * S, hY - 8 * S); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(cx + 16 * S, hY - 12 * S); ctx.lineTo(cx + 5 * S, hY - 8 * S); ctx.stroke();
+    // Frown
+    ctx.beginPath(); ctx.arc(cx, hY + 18 * S, 8 * S, Math.PI + 0.3, -0.3); ctx.stroke();
+    // Red tint
+    ctx.fillStyle = 'rgba(255, 80, 80, 0.15)';
+    ctx.beginPath(); ctx.arc(cx, hY, 30 * S, 0, Math.PI * 2); ctx.fill();
+
+  } else if (nolanMood === 'ecstatic') {
+    // Huge sparkle brown eyes
+    ctx.fillStyle = '#FFF';
+    ctx.beginPath(); ctx.arc(cx - 10 * S, hY - 5 * S, 7 * S, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(cx + 10 * S, hY - 5 * S, 7 * S, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#5C3317';
+    ctx.beginPath(); ctx.arc(cx - 10 * S, hY - 5 * S, 4 * S, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(cx + 10 * S, hY - 5 * S, 4 * S, 0, Math.PI * 2); ctx.fill();
+    // Sparkle
+    ctx.fillStyle = '#FFF';
+    ctx.beginPath(); ctx.arc(cx - 8 * S, hY - 7 * S, 2 * S, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(cx + 12 * S, hY - 7 * S, 2 * S, 0, Math.PI * 2); ctx.fill();
+    // Huge open smile
+    ctx.fillStyle = '#FF6B6B';
+    ctx.beginPath(); ctx.arc(cx, hY + 8 * S, 12 * S, 0, Math.PI); ctx.fill();
+    ctx.strokeStyle = '#3D2B1F'; ctx.lineWidth = 2 * S;
+    ctx.beginPath(); ctx.arc(cx, hY + 8 * S, 12 * S, 0, Math.PI); ctx.stroke();
+    // Rosy cheeks
+    ctx.fillStyle = 'rgba(255, 150, 150, 0.5)';
+    ctx.beginPath(); ctx.arc(cx - 20 * S, hY + 5 * S, 7 * S, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(cx + 20 * S, hY + 5 * S, 7 * S, 0, Math.PI * 2); ctx.fill();
+
+  } else if (nolanMood === 'tantrum') {
+    // Red face
+    ctx.fillStyle = 'rgba(255, 50, 50, 0.25)';
+    ctx.beginPath(); ctx.arc(cx, hY, 30 * S, 0, Math.PI * 2); ctx.fill();
+    // Scrunched eyes
+    ctx.strokeStyle = '#3D2B1F'; ctx.lineWidth = 3 * S;
+    ctx.beginPath(); ctx.moveTo(cx - 15 * S, hY - 3 * S); ctx.lineTo(cx - 5 * S, hY - 3 * S); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(cx + 5 * S, hY - 3 * S); ctx.lineTo(cx + 15 * S, hY - 3 * S); ctx.stroke();
+    // Open crying mouth
+    ctx.fillStyle = '#FF4444';
+    ctx.beginPath(); ctx.ellipse(cx, hY + 12 * S, 12 * S, 10 * S, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = '#3D2B1F'; ctx.lineWidth = 2 * S; ctx.stroke();
+    // Tears
+    const tOff = Math.sin(frame * 0.15) * 3 * S;
+    ctx.fillStyle = 'rgba(100, 180, 255, 0.7)';
+    ctx.beginPath(); ctx.ellipse(cx - 18 * S, hY + 5 * S + tOff, 3 * S, 5 * S, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(cx + 18 * S, hY + 8 * S - tOff, 3 * S, 5 * S, 0, 0, Math.PI * 2); ctx.fill();
+    // Food on face during lose
+    if (state === 'lose') {
+      ctx.font = `${10 * S}px serif`;
+      ctx.fillText('🫘', cx - 20 * S, hY - 15 * S);
+      ctx.fillText('🍠', cx + 15 * S, hY + 2 * S);
+      ctx.fillText('🥕', cx - 5 * S, hY + 45 * S);
+      ctx.fillText('🍌', cx + 20 * S, hY + 40 * S);
+      ctx.fillText('🥦', cx - 25 * S, hY + 55 * S);
+    }
+
+  } else if (nolanMood === 'chomp') {
+    // Chomping face — mouth open then closed
+    const open = Math.sin(frame * 0.4) > 0;
+    ctx.fillStyle = '#FFF';
+    ctx.beginPath(); ctx.arc(cx - 10 * S, hY - 3 * S, 6 * S, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(cx + 10 * S, hY - 3 * S, 6 * S, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#5C3317';
+    ctx.beginPath(); ctx.arc(cx - 10 * S, hY - 3 * S, 3.5 * S, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(cx + 10 * S, hY - 3 * S, 3.5 * S, 0, Math.PI * 2); ctx.fill();
+    if (open) {
+      ctx.fillStyle = '#FF6B6B';
+      ctx.beginPath(); ctx.ellipse(cx, hY + 10 * S, 8 * S, 6 * S, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = '#3D2B1F'; ctx.lineWidth = 2 * S; ctx.stroke();
+    } else {
+      ctx.lineWidth = 2.5 * S;
+      ctx.beginPath(); ctx.arc(cx, hY + 8 * S, 6 * S, 0.2, Math.PI - 0.2); ctx.stroke();
+    }
+    // Cheeks
+    ctx.fillStyle = 'rgba(255, 150, 150, 0.3)';
+    ctx.beginPath(); ctx.arc(cx - 18 * S, hY + 5 * S, 6 * S, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(cx + 18 * S, hY + 5 * S, 6 * S, 0, Math.PI * 2); ctx.fill();
+  }
+}
+
+// ── Draw Mom ──
+function drawMom(overrideX) {
+  const x = overrideX || playerX;
+  const y = 420 * S;
+  const bobY = Math.sin(frame * 0.08) * 2 * S;
+  ctx.save();
+  ctx.translate(0, bobY);
+
+  // Legs
+  ctx.fillStyle = '#2F4F4F';
+  ctx.fillRect(x - 8 * S, y + 35 * S, 7 * S, 25 * S);
+  ctx.fillRect(x + 1 * S, y + 35 * S, 7 * S, 25 * S);
+  ctx.fillStyle = '#333';
+  rr(x - 10 * S, y + 57 * S, 11 * S, 6 * S, 2 * S); ctx.fill();
+  rr(x - 1 * S, y + 57 * S, 11 * S, 6 * S, 2 * S); ctx.fill();
+
+  // Body
+  ctx.fillStyle = '#E8E8E8';
+  rr(x - 12 * S, y + 5 * S, 24 * S, 32 * S, 6 * S); ctx.fill();
+
+  // Arms
+  ctx.fillStyle = '#FDBCB4';
+  if (heldFood) {
+    ctx.beginPath(); ctx.ellipse(x - 15 * S, y + 5 * S, 5 * S, 4 * S, -0.5, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(x + 15 * S, y + 5 * S, 5 * S, 4 * S, 0.5, 0, Math.PI * 2); ctx.fill();
+    ctx.font = `${22 * S}px serif`;
+    ctx.fillText(heldFood.emoji, x - 11 * S, y - 15 * S);
+  } else {
+    ctx.beginPath(); ctx.ellipse(x - 15 * S, y + 20 * S, 5 * S, 4 * S, -0.3, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(x + 15 * S, y + 20 * S, 5 * S, 4 * S, 0.3, 0, Math.PI * 2); ctx.fill();
+  }
+
+  // Head
+  ctx.fillStyle = '#FDBCB4';
+  ctx.beginPath(); ctx.arc(x, y - 8 * S, 14 * S, 0, Math.PI * 2); ctx.fill();
+  // Brown hair
+  ctx.fillStyle = '#5C3317';
+  ctx.beginPath(); ctx.arc(x, y - 12 * S, 14 * S, Math.PI + 0.3, -0.3); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(x - 14 * S, y - 5 * S, 4 * S, 10 * S, 0.1, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(x + 14 * S, y - 5 * S, 4 * S, 10 * S, -0.1, 0, Math.PI * 2); ctx.fill();
+
+  // Face
+  if (momCrying) {
+    ctx.strokeStyle = '#3D2B1F'; ctx.lineWidth = 1.5 * S;
+    ctx.beginPath(); ctx.moveTo(x - 7 * S, y - 9 * S); ctx.lineTo(x - 3 * S, y - 9 * S); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(x + 3 * S, y - 9 * S); ctx.lineTo(x + 7 * S, y - 9 * S); ctx.stroke();
+    ctx.beginPath(); ctx.arc(x, y + 5 * S, 4 * S, Math.PI + 0.4, -0.4); ctx.stroke();
+    ctx.fillStyle = 'rgba(100, 180, 255, 0.7)';
+    momCryDrops.forEach(d => {
+      ctx.beginPath(); ctx.ellipse(d.x, d.y, 2 * S, 3 * S, 0, 0, Math.PI * 2); ctx.fill();
+    });
+  } else {
+    ctx.fillStyle = '#3D2B1F';
+    ctx.beginPath(); ctx.arc(x - 5 * S, y - 9 * S, 2 * S, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(x + 5 * S, y - 9 * S, 2 * S, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = '#3D2B1F'; ctx.lineWidth = 1.5 * S;
+    ctx.beginPath(); ctx.arc(x, y - 3 * S, 5 * S, 0.2, Math.PI - 0.2); ctx.stroke();
+  }
+  ctx.restore();
+}
+
+// ── UI Bars ──
+function drawUI() {
+  const bW = 200 * S, bH = 18 * S, bX = 200 * S;
+  // Patience
+  ctx.fillStyle = '#333'; rr(bX, 15 * S, bW, bH, 5 * S); ctx.fill();
+  ctx.fillStyle = patience > 50 ? '#4CAF50' : patience > 25 ? '#FF9800' : '#F44336';
+  rr(bX, 15 * S, bW * (patience / 100), bH, 5 * S); ctx.fill();
+  ctx.fillStyle = '#FFF'; ctx.font = `bold ${12 * S}px sans-serif`;
+  ctx.fillText('😤 Patience', bX - 80 * S, 29 * S);
+
+  // Satisfaction
+  ctx.fillStyle = '#333'; rr(bX, 40 * S, bW, bH, 5 * S); ctx.fill();
+  ctx.fillStyle = '#2196F3';
+  rr(bX, 40 * S, bW * (satisfaction / 100), bH, 5 * S); ctx.fill();
+  ctx.fillStyle = '#FFF'; ctx.font = `bold ${12 * S}px sans-serif`;
+  ctx.fillText('😋 Fullness', bX - 80 * S, 54 * S);
+
+  // Score
+  ctx.fillStyle = '#FFD700'; ctx.font = `bold ${16 * S}px sans-serif`;
+  ctx.textAlign = 'right';
+  ctx.fillText(`Score: ${score}`, 580 * S, 30 * S);
+  if (combo > 1) {
+    ctx.fillStyle = '#FF6B6B'; ctx.font = `bold ${13 * S}px sans-serif`;
+    ctx.fillText(`${combo}x Combo!`, 580 * S, 50 * S);
+  }
+  ctx.textAlign = 'left';
+}
+
+// ── Floating Texts ──
+function addFloat(x, y, text, color) {
+  floatingTexts.push({ x, y, text, color, alpha: 1, vy: -2 * S });
+}
+function drawFloats() {
+  ctx.textAlign = 'center';
+  floatingTexts.forEach(f => {
+    ctx.fillStyle = f.color.replace('1)', `${f.alpha})`);
+    ctx.font = `bold ${18 * S}px sans-serif`;
+    ctx.fillText(f.text, f.x, f.y);
+  });
+  ctx.textAlign = 'left';
+}
+
+// ── Star Burst (for favorite foods) ──
+function addStarBurst(x, y) {
+  for (let i = 0; i < 12; i++) {
+    const angle = (Math.PI * 2 / 12) * i;
+    starBurst.push({
+      x, y,
+      vx: Math.cos(angle) * (3 + Math.random() * 2) * S,
+      vy: Math.sin(angle) * (3 + Math.random() * 2) * S,
+      alpha: 1, size: (6 + Math.random() * 6) * S, text: '⭐'
+    });
+  }
+}
+
+// ── Particles ──
+function addParts(x, y, count, r, g, b) {
+  for (let i = 0; i < count; i++) {
+    particles.push({
+      x: x + (Math.random() - 0.5) * 20 * S,
+      y: y + (Math.random() - 0.5) * 20 * S,
+      vx: (Math.random() - 0.5) * 4 * S,
+      vy: -Math.random() * 4 * S,
+      r, g, b, alpha: 1,
+      size: (3 + Math.random() * 4) * S
+    });
+  }
+}
+
+function drawParts() {
+  particles.forEach(p => {
+    ctx.fillStyle = `rgba(${p.r},${p.g},${p.b},${p.alpha})`;
+    ctx.beginPath(); ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2); ctx.fill();
+  });
+  starBurst.forEach(s => {
+    ctx.globalAlpha = s.alpha;
+    ctx.font = `${s.size}px serif`;
+    ctx.fillText(s.text, s.x, s.y);
+  });
+  ctx.globalAlpha = 1;
+}
+
+function drawFoods() {
+  foods.forEach(f => {
+    const bobY = Math.sin(f.bobPhase + frame * 0.03) * 3 * S;
+    ctx.font = `${28 * f.scale * S}px serif`;
+    ctx.fillText(f.emoji, f.x - 14 * f.scale * S, f.y + bobY);
+    if (f.favorite && f.scale > 0.8) {
+      ctx.fillStyle = `rgba(255, 215, 0, ${0.15 + Math.sin(frame * 0.1) * 0.1})`;
+      ctx.beginPath(); ctx.arc(f.x, f.y - 8 * S + bobY, 22 * f.scale * S, 0, Math.PI * 2); ctx.fill();
+    }
+  });
+}
+
+// ── Feed Nolan ──
+function feedNolan(food) {
+  // Start feeding cinematic
+  feedAnimFood = food;
+  feedAnimTimer = 0;
+  feedAnimX = playerX;
+  feedAnimY = 420 * S;
+  nolanMood = 'chomp';
+  state = 'feedAnim';
+}
+
+function applyFeed(food) {
+  satisfaction += food.points * 0.35;
+  patience = Math.min(100, patience + (food.favorite ? 15 : 5));
+  score += food.points * (food.favorite ? 2 : 1) * Math.max(1, combo);
+
+  if (food.favorite) {
+    combo++;
+    nolanMood = 'happy';
+    moodTimer = 80;
+    addStarBurst(300 * S, 200 * S);
+    addParts(300 * S, 220 * S, 10, 255, 215, 0);
+    addFloat(300 * S, 190 * S, `${food.name}! +${food.points * 2 * Math.max(1, combo)}`, 'rgba(255,215,0,1)');
+    screenFlash = 15;
+  } else {
+    combo = 0;
+    nolanMood = 'neutral';
+    moodTimer = 40;
+    addParts(300 * S, 220 * S, 4, 200, 200, 200);
+    addFloat(300 * S, 200 * S, `+${food.points}`, 'rgba(255,255,255,1)');
+  }
+  shakeTimer = 10;
+
+  if (satisfaction >= 100) {
+    satisfaction = 100;
+    state = 'win';
+    nolanMood = 'ecstatic';
+  }
+}
+
+// ── Title ──
+function drawTitle() {
+  ctx.fillStyle = '#1a1a2e';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  titleBounce += 0.03;
+  const b = Math.sin(titleBounce) * 10 * S;
+
+  // Animated background stars
+  for (let i = 0; i < 20; i++) {
+    const sx = ((frame * 0.5 + i * 97) % canvas.width);
+    const sy = ((i * 137) % canvas.height);
+    ctx.fillStyle = `rgba(255,255,255,${0.3 + Math.sin(frame * 0.05 + i) * 0.2})`;
+    ctx.beginPath(); ctx.arc(sx, sy, 2 * S, 0, Math.PI * 2); ctx.fill();
+  }
+
+  ctx.fillStyle = '#FFD700';
+  ctx.font = `bold ${48 * S}px sans-serif`;
+  ctx.textAlign = 'center';
+  ctx.fillText('Feed Nolan!', 300 * S, 160 * S + b);
+
+  // Draw Nolan preview
+  ctx.font = `${80 * S}px serif`;
+  ctx.fillText('👶', 260 * S, 280 * S);
+
+  // Favorite foods orbiting
+  const orbitR = 80 * S;
+  ['🫘', '🍠', '🥩'].forEach((e, i) => {
+    const a = (frame * 0.02) + (i * Math.PI * 2 / 3);
+    ctx.font = `${30 * S}px serif`;
+    ctx.fillText(e, 300 * S + Math.cos(a) * orbitR - 15 * S, 260 * S + Math.sin(a) * orbitR * 0.5);
+  });
+
+  ctx.fillStyle = '#FFF';
+  ctx.font = `${15 * S}px sans-serif`;
+  ctx.fillText('Click foods to pick them up, then click Nolan to feed!', 300 * S, 360 * S);
+  ctx.fillText('His favorites: 🫘 Beans   🍠 Sweet Potato   🥩 Steak', 300 * S, 385 * S);
+  ctx.fillStyle = '#FF9800';
+  ctx.font = `${13 * S}px sans-serif`;
+  ctx.fillText("Feed him fast — he gets hangry!", 300 * S, 415 * S);
+
+  ctx.fillStyle = '#4CAF50';
+  rr(200 * S, 450 * S, 200 * S, 50 * S, 12 * S); ctx.fill();
+  ctx.fillStyle = '#FFF';
+  ctx.font = `bold ${22 * S}px sans-serif`;
+  ctx.fillText('START', 300 * S, 482 * S);
+  ctx.textAlign = 'left';
+}
+
+// ── Intro Cinematic ──
+function drawIntro() {
+  introTimer++;
+  const t = introTimer;
+
+  ctx.fillStyle = '#1a1a2e';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  ctx.textAlign = 'center';
+
+  if (t < 60) {
+    // "It's dinner time..."
+    const alpha = Math.min(1, t / 30);
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = '#FFF';
+    ctx.font = `${24 * S}px sans-serif`;
+    ctx.fillText("It's dinner time...", 300 * S, 280 * S);
+    ctx.globalAlpha = 1;
+  } else if (t < 120) {
+    const alpha = Math.min(1, (t - 60) / 30);
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = '#FFD700';
+    ctx.font = `bold ${28 * S}px sans-serif`;
+    ctx.fillText("Nolan is HUNGRY", 300 * S, 260 * S);
+    ctx.font = `${60 * S}px serif`;
+    ctx.fillText('😤', 280 * S, 340 * S);
+    ctx.globalAlpha = 1;
+  } else if (t < 180) {
+    const alpha = Math.min(1, (t - 120) / 30);
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = '#E8E8E8';
+    ctx.font = `${20 * S}px sans-serif`;
+    ctx.fillText("Mom to the rescue!", 300 * S, 260 * S);
+    // Mini mom
+    ctx.font = `${50 * S}px serif`;
+    ctx.fillText('🦸‍♀️', 280 * S, 340 * S);
+    ctx.globalAlpha = 1;
+  } else if (t < 240) {
+    const alpha = Math.min(1, (t - 180) / 20);
+    const scale = 1 + Math.sin((t - 180) * 0.1) * 0.1;
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = '#FF6B6B';
+    ctx.font = `bold ${32 * scale * S}px sans-serif`;
+    ctx.fillText("READY? GO!", 300 * S, 300 * S);
+    ctx.globalAlpha = 1;
+  } else {
+    state = 'playing';
+    lastFoodTime = Date.now();
+    for (let i = 0; i < 4; i++) spawnFood();
+  }
+  ctx.textAlign = 'left';
+}
+
+// ── Feed Animation ──
+function drawFeedAnim() {
+  feedAnimTimer++;
+  drawBg();
+  drawFoods();
+
+  // Animate food flying from mom to Nolan
+  const dur = 30;
+  const t = Math.min(feedAnimTimer / dur, 1);
+  const ease = 1 - Math.pow(1 - t, 3); // ease out cubic
+  const fx = feedAnimX + (300 * S - feedAnimX) * ease;
+  const fy = feedAnimY + (220 * S - feedAnimY) * ease;
+  const fScale = 1 + Math.sin(t * Math.PI) * 0.5;
+
+  drawNolan();
+  drawMom();
+  drawUI();
+
+  // Flying food
+  if (feedAnimFood) {
+    ctx.font = `${28 * fScale * S}px serif`;
+    ctx.fillText(feedAnimFood.emoji, fx - 14 * S, fy);
+  }
+
+  // Trail particles
+  if (feedAnimTimer % 3 === 0 && feedAnimFood) {
+    addParts(fx, fy, 2, 255, 200, 50);
+  }
+
+  drawParts();
+  drawFloats();
+
+  if (feedAnimTimer >= dur) {
+    const food = feedAnimFood;
+    feedAnimFood = null;
+    state = 'playing';
+    applyFeed(food);
+  }
+}
+
+// ── Win Cinematic ──
+function drawWin() {
+  winTimer++;
+  drawBg();
+  drawNolan();
+  drawMom();
+  drawParts();
+  drawFloats();
+
+  // Phase 1: celebration
+  if (winTimer === 1) {
+    for (let i = 0; i < 30; i++) {
+      const colors = [[255,215,0],[255,100,100],[100,255,100],[100,200,255]];
+      const c = colors[Math.floor(Math.random() * colors.length)];
+      particles.push({
+        x: Math.random() * canvas.width,
+        y: canvas.height + 10,
+        vx: (Math.random() - 0.5) * 3 * S,
+        vy: -(5 + Math.random() * 6) * S,
+        r: c[0], g: c[1], b: c[2], alpha: 1,
+        size: (4 + Math.random() * 5) * S
+      });
+    }
+  }
+
+  // Continuous confetti
+  if (winTimer % 8 === 0 && winTimer < 200) {
+    const c = [[255,215,0],[255,100,100],[100,255,100],[100,200,255]][Math.floor(Math.random()*4)];
+    particles.push({
+      x: Math.random() * canvas.width, y: -10,
+      vx: (Math.random() - 0.5) * 2 * S,
+      vy: (2 + Math.random() * 2) * S,
+      r: c[0], g: c[1], b: c[2], alpha: 1,
+      size: (3 + Math.random() * 4) * S
+    });
+  }
+
+  // Phase 2: fart at frame 80
+  if (winTimer === 80) {
+    fartPhase = 1;
+    for (let i = 0; i < 8; i++) {
+      fartClouds.push({
+        x: 300 * S + (Math.random() - 0.5) * 40 * S,
+        y: 290 * S + Math.random() * 30 * S,
+        r: (10 + Math.random() * 20) * S,
+        alpha: 0.7,
+        vx: (Math.random() - 0.5) * 2 * S,
+        vy: -Math.random() * 1.5 * S
+      });
+    }
+    screenFlash = 20;
+  }
+
+  fartClouds.forEach(c => { c.x += c.vx; c.y += c.vy; c.r += 0.4 * S; c.alpha -= 0.004; });
+  fartClouds = fartClouds.filter(c => c.alpha > 0);
+
+  // Overlay
+  ctx.fillStyle = 'rgba(0,0,0,0.3)';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#FFD700';
+  ctx.font = `bold ${42 * S}px sans-serif`;
+  ctx.fillText('Nolan is FULL!', 300 * S, 90 * S);
+
+  if (winTimer > 80 && winTimer < 160) {
+    ctx.fillStyle = '#90EE90';
+    ctx.font = `bold ${32 * S}px sans-serif`;
+    const shake = Math.sin(winTimer * 0.5) * 5 * S;
+    ctx.fillText('💨 *PBBBBBT* 💨', 300 * S + shake, 140 * S);
+  } else if (winTimer >= 160) {
+    nolanMood = 'ecstatic';
+    ctx.fillStyle = '#FFD700';
+    ctx.font = `bold ${28 * S}px sans-serif`;
+    ctx.fillText('😄 *hehe* 😄', 300 * S, 140 * S);
+  }
+
+  ctx.fillStyle = '#FFF';
+  ctx.font = `bold ${22 * S}px sans-serif`;
+  ctx.fillText(`Final Score: ${score}`, 300 * S, 530 * S);
+
+  ctx.fillStyle = '#4CAF50';
+  rr(200 * S, 548 * S, 200 * S, 40 * S, 10 * S); ctx.fill();
+  ctx.fillStyle = '#FFF';
+  ctx.font = `bold ${18 * S}px sans-serif`;
+  ctx.fillText('Play Again', 300 * S, 575 * S);
+  ctx.textAlign = 'left';
+}
+
+// ── Lose Cinematic ──
+function drawLose() {
+  loseTimer++;
+  momCrying = true;
+  nolanMood = 'tantrum';
+
+  // Mom cry drops
+  if (loseTimer % 6 === 0) {
+    momCryDrops.push(
+      { x: playerX - 5 * S, y: 411 * S, vy: 1 * S, alpha: 1 },
+      { x: playerX + 5 * S, y: 411 * S, vy: 1.2 * S, alpha: 1 }
+    );
+  }
+  momCryDrops.forEach(d => { d.y += d.vy; d.alpha -= 0.012; });
+  momCryDrops = momCryDrops.filter(d => d.alpha > 0);
+
+  // Food explosion on first frame
+  if (loseTimer === 1) {
+    const splats = ['🫘','🍠','🥕','🍌','🥦','🧀','🍚','🥩'];
+    for (let i = 0; i < 15; i++) {
+      const e = splats[Math.floor(Math.random() * splats.length)];
+      starBurst.push({
+        x: 300 * S, y: 240 * S,
+        vx: (Math.random() - 0.5) * 8 * S,
+        vy: -(2 + Math.random() * 6) * S,
+        alpha: 1, size: (16 + Math.random() * 16) * S, text: e
+      });
+    }
+    screenFlash = 20;
+    shakeTimer = 30;
+  }
+
+  // Screen shake during early lose
+  if (loseTimer < 40) shakeTimer = 5;
+
+  drawBg();
+  drawNolan();
+  drawMom();
+  drawParts();
+
+  ctx.fillStyle = 'rgba(0,0,0,0.4)';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  ctx.textAlign = 'center';
+
+  if (loseTimer < 60) {
+    ctx.fillStyle = '#F44336';
+    const s = Math.min(1, loseTimer / 30);
+    ctx.font = `bold ${42 * s * S}px sans-serif`;
+    ctx.fillText('TANTRUM!!', 300 * S, 90 * S);
+  } else if (loseTimer < 120) {
+    ctx.fillStyle = '#F44336';
+    ctx.font = `bold ${38 * S}px sans-serif`;
+    ctx.fillText('TANTRUM!! 😱', 300 * S, 90 * S);
+    ctx.fillStyle = '#FFF';
+    ctx.font = `${16 * S}px sans-serif`;
+    ctx.fillText("Food is EVERYWHERE...", 300 * S, 130 * S);
+  } else {
+    ctx.fillStyle = '#F44336';
+    ctx.font = `bold ${38 * S}px sans-serif`;
+    ctx.fillText('TANTRUM!! 😱', 300 * S, 90 * S);
+    ctx.fillStyle = '#FFF';
+    ctx.font = `${16 * S}px sans-serif`;
+    ctx.fillText("Food is EVERYWHERE...", 300 * S, 130 * S);
+    ctx.fillText("Nolan is screaming.", 300 * S, 155 * S);
+    ctx.fillStyle = '#64B4FF';
+    ctx.fillText("And now YOU'RE crying too. 😢", 300 * S, 180 * S);
+  }
+
+  ctx.fillStyle = '#FFF';
+  ctx.font = `bold ${20 * S}px sans-serif`;
+  ctx.fillText(`Score: ${score}`, 300 * S, 530 * S);
+
+  if (loseTimer > 80) {
+    ctx.fillStyle = '#F44336';
+    rr(200 * S, 548 * S, 200 * S, 40 * S, 10 * S); ctx.fill();
+    ctx.fillStyle = '#FFF';
+    ctx.font = `bold ${18 * S}px sans-serif`;
+    ctx.fillText('Try Again', 300 * S, 575 * S);
+  }
+  ctx.textAlign = 'left';
+}
+
+// ── Screen Flash ──
+function drawFlash() {
+  if (screenFlash > 0) {
+    ctx.fillStyle = `rgba(255,255,255,${screenFlash / 30})`;
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    screenFlash--;
+  }
+}
+
+// ── Reset ──
+function resetGame() {
+  patience = 100; satisfaction = 0; score = 0; combo = 0;
+  foods = []; particles = []; floatingTexts = []; fartClouds = []; starBurst = [];
+  heldFood = null; nolanMood = 'neutral'; moodTimer = 0; fartPhase = 0;
+  shakeTimer = 0; gameTime = 0; difficultyTimer = 0; spawnRate = 2200;
+  winTimer = 0; loseTimer = 0; momCrying = false; momCryDrops = [];
+  introTimer = 0; feedAnimTimer = 0; feedAnimFood = null; screenFlash = 0;
+  playerX = 300 * S; playerTargetX = 300 * S;
+  state = 'intro';
+}
+
+// ── Input ──
+canvas.addEventListener('click', (e) => {
+  const rect = canvas.getBoundingClientRect();
+  const mx = (e.clientX - rect.left) * (canvas.width / rect.width);
+  const my = (e.clientY - rect.top) * (canvas.height / rect.height);
+
+  if (state === 'title') {
+    if (mx > 200 * S && mx < 400 * S && my > 450 * S && my < 500 * S) resetGame();
+    return;
+  }
+  if (state === 'intro') return;
+  if (state === 'feedAnim') return;
+
+  if (state === 'win' || state === 'lose') {
+    if (mx > 200 * S && mx < 400 * S && my > 548 * S && my < 588 * S) {
+      if (state === 'lose' && loseTimer < 80) return;
+      state = 'title';
+    }
+    return;
+  }
+  if (state !== 'playing') return;
+
+  // Feed Nolan
+  if (heldFood && Math.abs(mx - 300 * S) < 60 * S && my > 180 * S && my < 320 * S) {
+    feedNolan(heldFood);
+    heldFood = null;
+    return;
+  }
+
+  // Pick up food
+  for (let i = foods.length - 1; i >= 0; i--) {
+    const f = foods[i];
+    if (Math.abs(mx - f.x) < 25 * S && Math.abs(my - f.y) < 25 * S) {
+      heldFood = f;
+      foods.splice(i, 1);
+      playerTargetX = f.x;
+      return;
+    }
+  }
+  playerTargetX = mx;
+});
+
+canvas.addEventListener('touchstart', (e) => {
+  e.preventDefault();
+  const t = e.touches[0];
+  canvas.dispatchEvent(new MouseEvent('click', { clientX: t.clientX, clientY: t.clientY }));
+});
+
+// ── Game Loop ──
+let lastTime = 0;
+function update(timestamp) {
+  const dt = Math.min(timestamp - lastTime, 50);
+  lastTime = timestamp;
+  frame++;
+
+  // Update particles
+  particles.forEach(p => { p.x += p.vx; p.y += p.vy; p.vy += 0.1 * S; p.alpha -= 0.018; });
+  particles = particles.filter(p => p.alpha > 0);
+  starBurst.forEach(s => { s.x += s.vx; s.y += s.vy; s.vy += 0.15 * S; s.alpha -= 0.015; });
+  starBurst = starBurst.filter(s => s.alpha > 0);
+  floatingTexts.forEach(f => { f.y += f.vy; f.alpha -= 0.015; });
+  floatingTexts = floatingTexts.filter(f => f.alpha > 0);
+
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+  if (state === 'title') {
+    drawTitle();
+  } else if (state === 'intro') {
+    drawIntro();
+  } else if (state === 'feedAnim') {
+    drawFeedAnim();
+  } else if (state === 'win') {
+    drawWin();
+  } else if (state === 'lose') {
+    drawLose();
+  } else {
+    // Playing
+    gameTime += dt;
+    difficultyTimer += dt;
+    if (difficultyTimer > 10000) { spawnRate = Math.max(800, spawnRate - 200); difficultyTimer = 0; }
+
+    patience -= 0.018 * (dt / 16);
+    if (patience <= 30 && nolanMood !== 'happy') nolanMood = 'angry';
+    if (patience <= 0) { patience = 0; state = 'lose'; nolanMood = 'tantrum'; }
+
+    if (Date.now() - lastFoodTime > spawnRate && foods.length < 6) { spawnFood(); lastFoodTime = Date.now(); }
+    if (moodTimer > 0) { moodTimer--; if (moodTimer === 0 && patience > 30) nolanMood = 'neutral'; }
+    foods.forEach(f => { f.scale += (f.targetScale - f.scale) * 0.1; });
+    playerX += (playerTargetX - playerX) * 0.1;
+    if (shakeTimer > 0) shakeTimer--;
+
+    drawBg();
+    drawFoods();
+    drawNolan();
+    drawMom();
+    drawParts();
+    drawFloats();
+    drawUI();
+
+    if (heldFood) {
+      ctx.fillStyle = 'rgba(255,255,255,0.85)';
+      rr(180 * S, 555 * S, 240 * S, 35 * S, 8 * S); ctx.fill();
+      ctx.fillStyle = '#333'; ctx.textAlign = 'center';
+      ctx.font = `bold ${14 * S}px sans-serif`;
+      ctx.fillText(`Holding: ${heldFood.emoji} ${heldFood.name} — Click Nolan!`, 300 * S, 578 * S);
+      ctx.textAlign = 'left';
+    }
+  }
+
+  drawFlash();
+  requestAnimationFrame(update);
+}
+
+requestAnimationFrame(update);
+</script>
+</body>
+</html>
